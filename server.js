@@ -1,4 +1,4 @@
-
+const path = require("path");
 const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
@@ -24,7 +24,7 @@ const queues = {
 const rooms = new Map();
 
 app.get("/", (req, res) => {
-  res.send("VOXEL STRIKE multiplayer server is online!");
+  res.sendFile(path.join(__dirname, "index.html"));
 });
 
 io.on("connection", (socket) => {
