@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VOXEL STRIKE v3.5</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body { overflow: hidden; background: #111; color: #fff; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #crosshair {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 18px; height: 18px;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: rgba(255,255,255,0.9);
+  }
+  #crosshair::before { top: 8px; left: 0; width: 18px; height: 2px; }
+  #crosshair::after { left: 8px; top: 0; width: 2px; height: 18px; }
+  #hitmarker {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(45deg);
+    width: 24px; height: 24px; opacity: 0; transition: opacity 0.12s;
+  }
+  #hitmarker::before, #hitmarker::after {
+    content: ''; position: absolute; background: #ff3b3b;
+  }
+  #hitmarker::before { top: 11px; left: 0; width: 24px; height: 2px; }
+  #hitmarker::after { left: 11px; top: 0; width: 2px; height: 24px; }
+
+  #scope-overlay {
+    position: fixed; inset: 0; pointer-events: none; display: none;
+    background: radial-gradient(circle, transparent 28%, rgba(0,0,0,0.92) 32%);
+  }
+  #scope-overlay::before, #scope-overlay::after {
+    content: ''; position: absolute; background: rgba(0,255,140,0.5);
+  }
+  #scope-overlay::before { top: 50%; left: 0; right: 0; height: 1px; }
+  #scope-overlay::after { left: 50%; top: 0; bottom: 0; width: 1px; }
+
+  #scoreboard {
+    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 18px;
+    background: rgba(15, 20, 30, 0.8); padding: 10px 24px; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.15); font-weight: 700; letter-spacing: 1px;
+  }
+  .score-blue { color: #38bdf8; font-size: 24px; }
+  .score-red { color: #f87171; font-size: 24px; }
+  .score-mid { font-size: 13px; color: #cbd5e1; text-align: center; }
+
+  #top-right {
+    position: absolute; top: 16px; right: 20px; text-align: right;
+    background: rgba(15, 20, 30, 0.75); padding: 10px 16px; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  #xp-text { color: #facc15; font-weight: 700; font-size: 15px; }
+  #alive-text { color: #94a3b8; font-size: 13px; margin-top: 4px; }
+
+  #bottom-left {
+    position: absolute; bottom: 24px; left: 24px;
+    background: rgba(15, 20, 30, 0.8); padding: 14px 20px; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.15); min-width: 240px;
+  }
+  #hp-label { font-size: 26px; font-weight: 800; color: #4ade80; }
+  #hp-bar-bg { width: 100%; height: 10px; background: #1e293b; border-radius: 5px; margin-top: 6px; overflow: hidden; }
+  #hp-bar-fill { width: 100%; height: 100%; background: #4ade80; transition: width 0.1s; }
+  #dash-status { font-size: 12px; color: #38bdf8; margin-top: 8px; font-weight: 600; }
+
+  #bottom-right {
+    position: absolute; bottom: 24px; right: 24px; text-align: right;
+    background: rgba(15, 20, 30, 0.8); padding: 14px 20px; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  #weapon-name { font-size: 20px; font-weight: 800; color: #f8fafc; }
+  #ammo-text { font-size: 26px; font-weight: 800; color: #facc15; margin-top: 2px; }
+
+  #weapon-bar {
+    position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px;
+  }
+  .w-slot {
+    background: rgba(15, 20, 30, 0.78); border: 1px solid rgba(255,255,255,0.15);
+    padding: 6px 10px; border-radius: 6px; font-size: 12px; color: #94a3b8; text-align: center;
+  }
+  .w-slot.active { border-color: #38bdf8; color: #fff; background: rgba(56, 189, 248, 0.25); font-weight: 700; }
+
+  #killfeed {
+    position: absolute; top: 80px; right: 20px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end;
+  }
+  .kf-item {
+    background: rgba(15, 20, 30, 0.82); padding: 5px 12px; border-radius: 6px;
+    font-size: 13px; border-left: 3px solid #facc15;
+  }
+
+  #round-banner {
+    position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 38px; font-weight: 900; text-shadow: 0 4px 16px rgba(0,0,0,0.8);
+    display: none; text-align: center;
+  }
+  #spectate-banner {
+    position: absolute; top: 18%; left: 50%; transform: translateX(-50%);
+    background: rgba(239, 68, 68, 0.85); padding: 6px 16px; border-radius: 20px;
+    font-size: 13px; font-weight: 700; display: none;
+  }
+
+  #damage-numbers { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .dmg-num {
+    position: absolute; font-weight: 900; font-size: 22px; color: #facc15;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.95), 0 0 2px #000;
+    transform: translate(-50%, -50%);
+    animation: dmgFloat 0.85s ease-out forwards;
+  }
+  .dmg-num.crit { color: #ff4444; font-size: 27px; }
+  @keyframes dmgFloat {
+    0% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+    100% { opacity: 0; transform: translate(-50%, -115%) scale(0.95); }
+  }
+
+  #menu {
+    position: fixed; inset: 0; background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+    display: flex; align-items: center; justify-content: center; z-index: 10;
+  }
+  .menu-card {
+    background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 16px; padding: 32px; width: 480px; max-width: 94vw; text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+  }
+  h1 { font-size: 34px; letter-spacing: 2px; color: #38bdf8; margin-bottom: 4px; }
+  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 20px; }
+  .xp-badge {
+    display: inline-block; background: rgba(250, 204, 21, 0.15); border: 1px solid #facc15;
+    color: #facc15; padding: 6px 14px; border-radius: 20px; font-weight: 700; font-size: 14px; margin-bottom: 20px;
+  }
+  .mode-row { display: flex; gap: 10px; margin-bottom: 20px; }
+  .mode-btn {
+    flex: 1; padding: 12px; border-radius: 8px; border: 1px solid #334155;
+    background: #1e293b; color: #cbd5e1; font-weight: 700; cursor: pointer; font-size: 15px;
+  }
+  .mode-btn.selected { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  .skin-box {
+    background: #0f172a; padding: 14px; border-radius: 10px; border: 1px solid #1e293b; margin-bottom: 22px;
+  }
+  .skin-title { font-size: 13px; color: #94a3b8; margin-bottom: 10px; font-weight: 600; }
+  .color-pickers { display: flex; justify-content: center; gap: 20px; }
+  .picker-item { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: #cbd5e1; }
+  input[type="color"] { width: 44px; height: 32px; border: none; border-radius: 6px; cursor: pointer; background: none; }
+  #play-btn {
+    width: 100%; padding: 15px; border: none; border-radius: 10px;
+    background: linear-gradient(135deg, #22c55e, #16a34a); color: #fff;
+    font-size: 18px; font-weight: 800; cursor: pointer; letter-spacing: 1px;
+  }
+  #play-btn:hover { filter: brightness(1.1); }
+
+  /* Account access UI — separate from gameplay */
+  #account-panel { margin-top: 18px; }
+  #account-actions { display: flex; gap: 10px; }
+  .account-btn {
+    flex: 1; padding: 12px; border: 1px solid #334155; border-radius: 8px;
+    background: #1e293b; color: #fff; font-weight: 700; cursor: pointer;
+  }
+  .account-btn.primary { background: #0284c7; border-color: #38bdf8; }
+  #account-form { display: none; margin-top: 14px; text-align: left; }
+  #account-form h2 { color: #e2e8f0; font-size: 19px; margin-bottom: 12px; }
+  .account-field { display: block; margin: 10px 0; color: #cbd5e1; font-size: 12px; }
+  .account-field input {
+    display: block; width: 100%; margin-top: 6px; padding: 12px;
+    border: 1px solid #475569; border-radius: 7px; background: #0f172a;
+    color: #fff; font-size: 15px; user-select: text;
+  }
+  #account-submit {
+    width: 100%; padding: 12px; margin-top: 8px; border: 0; border-radius: 8px;
+    background: #16a34a; color: white; font-weight: 800; cursor: pointer;
+  }
+  #account-back { width: 100%; margin-top: 9px; padding: 8px; border: 0; background: transparent; color: #94a3b8; cursor: pointer; }
+  #account-message { min-height: 18px; margin-top: 9px; color: #fca5a5; font-size: 12px; text-align: center; }
+  #account-status {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin: 14px 0 18px; padding: 9px 11px; border-radius: 8px;
+    background: #0f172a; color: #94a3b8; font-size: 12px;
+  }
+  #logout-btn { border: 0; background: transparent; color: #38bdf8; font-weight: 700; cursor: pointer; }
+
+  .controls-hint { margin-top: 16px; font-size: 12px; color: #64748b; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<div id="menu">
+  <div class="menu-card">
+    <h1>VOXEL STRIKE</h1>
+    <div class="sub">v3.5 • 200 HP • First to 5 Rounds • Player Damage Numbers</div>
+
+    <div id="account-panel">
+      <div id="account-actions">
+        <button class="account-btn primary" id="show-signup">CREATE ACCOUNT</button>
+        <button class="account-btn" id="show-login">LOG IN</button>
+      </div>
+      <form id="account-form">
+        <h2 id="account-form-title">Create your account</h2>
+        <label class="account-field">Username
+          <input id="account-username" type="text" minlength="3" maxlength="16" autocomplete="username" required placeholder="Choose a username">
+        </label>
+        <label class="account-field">Password
+          <input id="account-password" type="password" minlength="8" autocomplete="new-password" required placeholder="At least 8 characters">
+        </label>
+        <button id="account-submit" type="submit">CREATE ACCOUNT</button>
+        <button id="account-back" type="button">Back</button>
+        <div id="account-message" role="status" aria-live="polite"></div>
+      </form>
+    </div>
+
+    <div id="game-menu-content" style="display:none">
+    <div id="account-status"><span id="account-welcome"></span><button id="logout-btn" type="button">LOG OUT</button></div>
+    <div class="xp-badge" id="menu-xp">Level 1 • 0 XP (+50 XP / Kill)</div>
+
+    <div class="mode-row">
+      <button class="mode-btn selected" data-mode="1">1v1</button>
+      <button class="mode-btn" data-mode="2">2v2</button>
+      <button class="mode-btn" data-mode="3">3v3</button>
+    </div>
+
+    <div class="skin-box">
+      <div class="skin-title">VOXEL SKIN EDITOR</div>
+      <div class="color-pickers">
+        <div class="picker-item"><input type="color" id="col-head" value="#f5cba7"><span>Head</span></div>
+        <div class="picker-item"><input type="color" id="col-torso" value="#2563eb"><span>Torso</span></div>
+        <div class="picker-item"><input type="color" id="col-legs" value="#1e293b"><span>Legs</span></div>
+      </div>
+    </div>
+
+    <button id="play-btn">FIND ONLINE MATCH</button>
+    <div class="controls-hint">
+      WASD Move • Space Jump • Shift Sprint • C Slide<br>
+      1 AR • 2 Sniper (RMB Scope) • 3 Revolver • 4 Pistol • 5 Auto Shotgun • 6 Katana (E/RMB 90 DMG Dash)
+    </div>
+    </div>
+  </div>
+</div>
+
+<div id="hud">
+  <div id="scope-overlay"></div>
+  <div id="crosshair"></div>
+  <div id="hitmarker"></div>
+  <div id="damage-numbers"></div>
+
+  <div id="scoreboard">
+    <div class="score-blue" id="score-blue">0</div>
+    <div class="score-mid">FIRST TO 5<br><span id="mode-label">1v1</span></div>
+    <div class="score-red" id="score-red">0</div>
+  </div>
+
+  <div id="top-right">
+    <div id="xp-text">LVL 1 • 0 XP</div>
+    <div id="alive-text">Blue: 1 | Red: 1</div>
+  </div>
+
+  <div id="killfeed"></div>
+  <div id="spectate-banner">ELIMINATED — SPECTATING TEAMMATE</div>
+  <div id="round-banner"></div>
+
+  <div id="bottom-left">
+    <div id="hp-label">200 HP</div>
+    <div id="hp-bar-bg"><div id="hp-bar-fill"></div></div>
+    <div id="dash-status">KATANA DASH (E / RMB): READY</div>
+  </div>
+
+  <div id="weapon-bar">
+    <div class="w-slot active" data-w="0">1 AR</div>
+    <div class="w-slot" data-w="1">2 SNIPER</div>
+    <div class="w-slot" data-w="2">3 REVOLVER</div>
+    <div class="w-slot" data-w="3">4 PISTOL</div>
+    <div class="w-slot" data-w="4">5 AUTO SHOTGUN</div>
+    <div class="w-slot" data-w="5">6 KATANA</div>
+  </div>
+
+  <div id="bottom-right">
+    <div id="weapon-name">ASSAULT RIFLE</div>
+    <div id="ammo-text">30 / 30</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const MAX_HP = 200;
+const WIN_ROUNDS = 5;
+const XP_PER_KILL = 50;
+
+const WEAPONS = [
+  { name: 'ASSAULT RIFLE', dmg: 26, headMult: 1.5, rate: 0.11, auto: true, mag: 30, reload: 1.4, spread: 0.015, pellets: 1, range: 160, melee: false },
+  { name: 'SNIPER RIFLE', dmg: 125, headMult: 1.6, rate: 1.05, auto: false, mag: 5, reload: 2.0, spread: 0.001, pellets: 1, range: 260, melee: false },
+  { name: 'REVOLVER', dmg: 68, headMult: 1.6, rate: 0.42, auto: false, mag: 6, reload: 1.5, spread: 0.008, pellets: 1, range: 150, melee: false },
+  { name: 'PISTOL', dmg: 32, headMult: 1.5, rate: 0.17, auto: false, mag: 15, reload: 1.1, spread: 0.012, pellets: 1, range: 130, melee: false },
+  { name: 'AUTO SHOTGUN', dmg: 9, headMult: 1.3, rate: 0.45, auto: true, mag: 6, reload: 2.0, spread: 0.075, pellets: 6, range: 30, melee: false },
+  { name: 'KATANA', dmg: 65, headMult: 1.2, rate: 0.38, auto: false, mag: Infinity, reload: 0, spread: 0, pellets: 1, range: 4.5, melee: true }
+];
+
+let savedData = JSON.parse(localStorage.getItem('vs35_save') || '{"xp":0,"head":"#f5cba7","torso":"#2563eb","legs":"#1e293b"}');
+function saveProgress() { localStorage.setItem('vs35_save', JSON.stringify(savedData)); }
+function getLevel(xp) { return Math.floor(xp / 200) + 1; }
+
+const menuEl = document.getElementById('menu');
+const hudEl = document.getElementById('hud');
+const colHead = document.getElementById('col-head');
+const colTorso = document.getElementById('col-torso');
+const colLegs = document.getElementById('col-legs');
+colHead.value = savedData.head; colTorso.value = savedData.torso; colLegs.value = savedData.legs;
+
+let teamSize = 1;
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    teamSize = parseInt(btn.dataset.mode);
+  });
+});
+
+function refreshMenuXP() {
+  document.getElementById('menu-xp').textContent = `Level ${getLevel(savedData.xp)} • ${savedData.xp} XP (+50 XP / Kill)`;
+}
+refreshMenuXP();
+
+
+// Username/password accounts are stored in this browser only.
+// Passwords are salted and PBKDF2-hashed; they are never saved as plain text.
+const ACCOUNT_STORAGE_KEY = 'voxel_strike_accounts_v1';
+const ACTIVE_ACCOUNT_KEY = 'voxel_strike_active_user_v1';
+let accountMode = 'signup';
+
+function readAccounts() {
+  try { return JSON.parse(localStorage.getItem(ACCOUNT_STORAGE_KEY) || '{}'); }
+  catch { return {}; }
+}
+function bytesToHex(bytes) {
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
+async function hashAccountPassword(password, saltHex) {
+  if (!window.crypto || !crypto.subtle) {
+    throw new Error('Secure password storage is unavailable. Open this game over HTTPS.');
+  }
+  const salt = saltHex
+    ? new Uint8Array(saltHex.match(/.{1,2}/g).map(v => parseInt(v, 16)))
+    : crypto.getRandomValues(new Uint8Array(16));
+  const keyMaterial = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, keyMaterial, 256);
+  return { hash: bytesToHex(new Uint8Array(bits)), salt: bytesToHex(salt) };
+}
+function showAccountForm(mode) {
+  accountMode = mode;
+  document.getElementById('account-actions').style.display = 'none';
+  const form = document.getElementById('account-form');
+  form.style.display = 'block';
+  document.getElementById('account-form-title').textContent = mode === 'signup' ? 'Create your account' : 'Log in';
+  document.getElementById('account-submit').textContent = mode === 'signup' ? 'CREATE ACCOUNT' : 'LOG IN';
+  document.getElementById('account-password').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+  document.getElementById('account-message').textContent = '';
+  document.getElementById('account-password').value = '';
+}
+function setAccountMessage(message, success = false) {
+  const el = document.getElementById('account-message');
+  el.textContent = message;
+  el.style.color = success ? '#86efac' : '#fca5a5';
+}
+function enterAccount(username) {
+  localStorage.setItem(ACTIVE_ACCOUNT_KEY, username);
+  document.getElementById('account-panel').style.display = 'none';
+  document.getElementById('game-menu-content').style.display = 'block';
+  document.getElementById('account-welcome').textContent = 'SIGNED IN AS ' + username;
+  refreshMenuXP();
+}
+function signOut() {
+  localStorage.removeItem(ACTIVE_ACCOUNT_KEY);
+  document.getElementById('game-menu-content').style.display = 'none';
+  document.getElementById('account-panel').style.display = 'block';
+  document.getElementById('account-actions').style.display = 'flex';
+  document.getElementById('account-form').style.display = 'none';
+  document.getElementById('account-username').value = '';
+  document.getElementById('account-password').value = '';
+  document.getElementById('account-message').textContent = '';
+}
+document.getElementById('show-signup').addEventListener('click', () => showAccountForm('signup'));
+document.getElementById('show-login').addEventListener('click', () => showAccountForm('login'));
+document.getElementById('account-back').addEventListener('click', () => {
+  document.getElementById('account-form').style.display = 'none';
+  document.getElementById('account-actions').style.display = 'flex';
+  document.getElementById('account-message').textContent = '';
+});
+document.getElementById('logout-btn').addEventListener('click', signOut);
+document.getElementById('account-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const username = document.getElementById('account-username').value.trim();
+  const normalized = username.toLowerCase();
+  const password = document.getElementById('account-password').value;
+  if (!/^[a-zA-Z0-9_]{3,16}$/.test(username)) {
+    setAccountMessage('Username must be 3–16 characters: letters, numbers, or underscores.');
+    return;
+  }
+  if (password.length < 8) {
+    setAccountMessage('Password must be at least 8 characters.');
+    return;
+  }
+  const submit = document.getElementById('account-submit');
+  submit.disabled = true;
+  submit.textContent = 'PLEASE WAIT...';
+  try {
+    const accounts = readAccounts();
+    if (accountMode === 'signup') {
+      if (accounts[normalized]) {
+        setAccountMessage('That username is already taken.');
+        return;
+      }
+      const result = await hashAccountPassword(password);
+      accounts[normalized] = { username, salt: result.salt, passwordHash: result.hash };
+      localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(accounts));
+      enterAccount(username);
+    } else {
+      const record = accounts[normalized];
+      if (!record) {
+        setAccountMessage('No account found with that username.');
+        return;
+      }
+      const result = await hashAccountPassword(password, record.salt);
+      if (result.hash !== record.passwordHash) {
+        setAccountMessage('Incorrect password.');
+        return;
+      }
+      enterAccount(record.username);
+    }
+  } catch (error) {
+    setAccountMessage(error.message || 'Could not save the account. Please try again.');
+  } finally {
+    submit.disabled = false;
+    submit.textContent = accountMode === 'signup' ? 'CREATE ACCOUNT' : 'LOG IN';
+  }
+});
+const savedUsername = localStorage.getItem(ACTIVE_ACCOUNT_KEY);
+if (savedUsername && readAccounts()[savedUsername.toLowerCase()]) enterAccount(savedUsername);
+
+// Three.js Setup
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 40, 180);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 300);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.85);
+scene.add(hemiLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(40, 70, 30);
+dirLight.castShadow = true;
+scene.add(dirLight);
+
+// Arena Geometry & Colliders
+const colliders = [];
+function addBox(x, y, z, w, h, d, color) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const mat = new THREE.MeshLambertMaterial({ color });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  scene.add(mesh);
+  colliders.push({ minX: x - w/2, maxX: x + w/2, minY: y - h/2, maxY: y + h/2, minZ: z - d/2, maxZ: z + d/2, mesh });
+  return mesh;
+}
+
+// Floor & Perimeter Walls
+addBox(0, -0.5, 0, 110, 1, 110, 0x334155);
+addBox(0, 5, -55, 110, 10, 2, 0x475569);
+addBox(0, 5, 55, 110, 10, 2, 0x475569);
+addBox(-55, 5, 0, 2, 10, 110, 0x475569);
+addBox(55, 5, 0, 2, 10, 110, 0x475569);
+
+// Arena Cover Blocks
+addBox(0, 2, 0, 8, 4, 8, 0x64748b);
+addBox(-16, 1.5, -14, 6, 3, 6, 0x94a3b8);
+addBox(16, 1.5, 14, 6, 3, 6, 0x94a3b8);
+addBox(-16, 1.5, 14, 6, 3, 6, 0x94a3b8);
+addBox(16, 1.5, -14, 6, 3, 6, 0x94a3b8);
+addBox(0, 1.25, -26, 12, 2.5, 3, 0x475569);
+addBox(0, 1.25, 26, 12, 2.5, 3, 0x475569);
+addBox(-28, 2, 0, 3, 4, 14, 0x475569);
+addBox(28, 2, 0, 3, 4, 14, 0x475569);
+
+// First-Person Viewmodel
+const viewmodelGroup = new THREE.Group();
+camera.add(viewmodelGroup);
+scene.add(camera);
+
+const gunMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.6), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+gunMesh.position.set(0.28, -0.24, -0.45);
+viewmodelGroup.add(gunMesh);
+
+const katanaMesh = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.95), new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
+katanaMesh.position.set(0.32, -0.2, -0.55);
+katanaMesh.rotation.x = 0.35;
+katanaMesh.visible = false;
+viewmodelGroup.add(katanaMesh);
+
+// Game State
+let blueScore = 0, redScore = 0;
+let matchActive = false, roundEnding = false;
+let entities = [];
+let tracers = [];
+
+const player = {
+  isPlayer: true,
+  name: 'You',
+  team: 'blue',
+  hp: MAX_HP,
+  alive: true,
+  pos: new THREE.Vector3(0, 1.7, 38),
+  vel: new THREE.Vector3(),
+  yaw: 0,
+  pitch: 0,
+  onGround: false,
+  sliding: false,
+  slideTimer: 0,
+  weaponIdx: 0,
+  ammo: WEAPONS.map(w => w.mag),
+  reloading: false,
+  reloadTimer: 0,
+  fireCooldown: 0,
+  dashCooldown: 0,
+  dashActive: 0,
+  scoped: false
+};
+
+function spawnRound() {
+  roundEnding = false;
+  document.getElementById('round-banner').style.display = 'none';
+  document.getElementById('spectate-banner').style.display = 'none';
+
+  entities.forEach(e => { if (e.visual) scene.remove(e.visual.group); });
+  entities = [];
+
+  // Reset Player
+  player.hp = MAX_HP;
+  player.alive = true;
+  player.pos.set(0, 1.7, 40);
+  player.vel.set(0, 0, 0);
+  player.yaw = 0;
+  player.pitch = 0;
+  player.ammo = WEAPONS.map(w => w.mag);
+  player.reloading = false;
+  player.dashCooldown = 0;
+  player.dashActive = 0;
+  setScope(false);
+  switchWeapon(0);
+  entities.push(player);
+
+  // AI bots have been completely removed. Online player entities
+  // will be added here when the Socket.IO match connection is integrated.
+
+  updateHUD();
+}
+
+function addKillfeed(msg) {
+  const kf = document.getElementById('killfeed');
+  const div = document.createElement('div');
+  div.className = 'kf-item';
+  div.textContent = msg;
+  kf.appendChild(div);
+  setTimeout(() => div.remove(), 4000);
+}
+
+// Floating Damage Number (ONLY for player-dealt damage to enemies)
+function spawnDamageNumber(worldPos, amount, isCrit) {
+  const proj = worldPos.clone().project(camera);
+  if (proj.z > 1) return;
+  const x = (proj.x * 0.5 + 0.5) * window.innerWidth + (Math.random() - 0.5) * 24;
+  const y = (-proj.y * 0.5 + 0.5) * window.innerHeight - 10;
+
+  const el = document.createElement('div');
+  el.className = 'dmg-num' + (isCrit ? ' crit' : '');
+  el.textContent = Math.round(amount);
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  document.getElementById('damage-numbers').appendChild(el);
+  setTimeout(() => el.remove(), 850);
+}
+
+function triggerHitmarker() {
+  const hm = document.getElementById('hitmarker');
+  hm.style.opacity = '1';
+  setTimeout(() => hm.style.opacity = '0', 130);
+}
+
+function dealDamage(attacker, target, amount, isCrit = false, hitPoint = null) {
+  if (!target.alive || roundEnding) return;
+  target.hp = Math.max(0, target.hp - amount);
+
+  // Strictly show damage numbers ONLY when YOU deal damage to an enemy
+  if (attacker && attacker.isPlayer && target.team !== attacker.team) {
+    triggerHitmarker();
+    const pos = hitPoint ? hitPoint.clone() : target.pos.clone().add(new THREE.Vector3(0, 0.5, 0));
+    spawnDamageNumber(pos, amount, isCrit);
+  }
+
+  if (target.visual) {
+    const ratio = target.hp / MAX_HP;
+    target.visual.hpFill.scale.x = Math.max(0.001, ratio);
+    target.visual.hpFill.position.x = -(1 - ratio) * 0.52;
+  }
+
+  if (target.hp <= 0) {
+    target.alive = false;
+    if (target.visual) target.visual.group.visible = false;
+    addKillfeed(`${attacker.name} eliminated ${target.name}`);
+
+    // Award XP strictly per kill when YOU eliminate an enemy
+    if (attacker && attacker.isPlayer && target.team === 'red') {
+      savedData.xp += XP_PER_KILL;
+      saveProgress();
+      addKillfeed(`+${XP_PER_KILL} XP (Kill)`);
+    }
+
+    if (target.isPlayer) {
+      setScope(false);
+      document.getElementById('spectate-banner').style.display = 'block';
+    }
+    checkRoundEnd();
+  }
+  updateHUD();
+}
+
+function checkRoundEnd() {
+  if (roundEnding) return;
+  const blueAlive = entities.filter(e => e.team === 'blue' && e.alive).length;
+  const redAlive = entities.filter(e => e.team === 'red' && e.alive).length;
+
+  if (blueAlive === 0 || redAlive === 0) {
+    roundEnding = true;
+    const banner = document.getElementById('round-banner');
+    banner.style.display = 'block';
+
+    if (redAlive === 0) {
+      blueScore++;
+      banner.style.color = '#38bdf8';
+      banner.textContent = blueScore >= WIN_ROUNDS ? 'BLUE TEAM WINS THE MATCH!' : 'ROUND WON!';
+    } else {
+      redScore++;
+      banner.style.color = '#f87171';
+      banner.textContent = redScore >= WIN_ROUNDS ? 'RED TEAM WINS THE MATCH!' : 'ROUND LOST!';
+    }
+    updateHUD();
+
+    setTimeout(() => {
+      if (blueScore >= WIN_ROUNDS || redScore >= WIN_ROUNDS) {
+        matchActive = false;
+        document.exitPointerLock();
+        hudEl.style.display = 'none';
+        menuEl.style.display = 'flex';
+        refreshMenuXP();
+      } else {
+        spawnRound();
+      }
+    }, 2400);
+  }
+}
+
+function spawnTracer(start, end, color = 0xfacc15) {
+  const points = [start.clone(), end.clone()];
+  const geo = new THREE.BufferGeometry().setFromPoints(points);
+  const mat = new THREE.LineBasicMaterial({ color });
+  const line = new THREE.Line(geo, mat);
+  scene.add(line);
+  tracers.push({ line, life: 0.08 });
+}
+
+function switchWeapon(idx) {
+  if (idx < 0 || idx >= WEAPONS.length) return;
+  player.weaponIdx = idx;
+  player.reloading = false;
+  if (idx !== 1) setScope(false);
+  gunMesh.visible = idx !== 5;
+  katanaMesh.visible = idx === 5;
+  document.querySelectorAll('.w-slot').forEach((el, i) => el.classList.toggle('active', i === idx));
+  updateHUD();
+}
+
+function setScope(state) {
+  player.scoped = state && player.weaponIdx === 1 && player.alive;
+  camera.fov = player.scoped ? 26 : 75;
+  camera.updateProjectionMatrix();
+  document.getElementById('scope-overlay').style.display = player.scoped ? 'block' : 'none';
+  viewmodelGroup.visible = !player.scoped;
+}
+
+function triggerKatanaDash() {
+  if (!player.alive || player.dashCooldown > 0) return;
+  switchWeapon(4);
+  player.dashCooldown = 3.2;
+  player.dashActive = 0.22;
+  const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  player.vel.x = forward.x * 36;
+  player.vel.z = forward.z * 36;
+
+  // Hit enemies in dash path for 90 DMG
+  entities.forEach(e => {
+    if (e.team === 'red' && e.alive) {
+      const dist = e.pos.distanceTo(player.pos);
+      if (dist < 5.5) {
+        dealDamage(player, e, 90, true, e.pos.clone().add(new THREE.Vector3(0, 0.5, 0)));
+      }
+    }
+  });
+}
+
+function firePlayerWeapon() {
+  if (!player.alive || player.reloading || player.fireCooldown > 0) return;
+  const w = WEAPONS[player.weaponIdx];
+  if (player.ammo[player.weaponIdx] <= 0) {
+    startReload();
+    return;
+  }
+
+  if (w.mag !== Infinity) player.ammo[player.weaponIdx]--;
+  player.fireCooldown = w.rate;
+  updateHUD();
+
+  // Recoil kick
+  viewmodelGroup.position.z = 0.08;
+
+  if (w.melee) {
+    katanaMesh.rotation.x = 1.2;
+    setTimeout(() => { katanaMesh.rotation.x = 0.35; }, 140);
+    const dir = new THREE.Vector3();
+    camera.getWorldDirection(dir);
+    entities.forEach(e => {
+      if (e.team === 'red' && e.alive) {
+        const toEnemy = e.pos.clone().sub(player.pos);
+        if (toEnemy.length() <= w.range && toEnemy.normalize().dot(dir) > 0.55) {
+          dealDamage(player, e, w.dmg, false, e.pos.clone().add(new THREE.Vector3(0, 0.4, 0)));
+        }
+      }
+    });
+    return;
+  }
+
+  const origin = camera.position.clone();
+  const baseDir = new THREE.Vector3();
+  camera.getWorldDirection(baseDir);
+
+  // Aggregate pellet damage per enemy for clean damage numbers on shotgun
+  const pelletHits = new Map();
+
+  for (let p = 0; p < w.pellets; p++) {
+    const spread = player.scoped ? 0.0005 : w.spread;
+    const dir = baseDir.clone().add(new THREE.Vector3(
+      (Math.random() - 0.5) * spread,
+      (Math.random() - 0.5) * spread,
+      (Math.random() - 0.5) * spread
+    )).normalize();
+
+    let closestDist = w.range;
+    let hitEnemy = null;
+    let isHeadshot = false;
+    let hitPoint = origin.clone().addScaledVector(dir, w.range);
+
+    // Check world walls
+    const ray = new THREE.Ray(origin, dir);
+    for (const c of colliders) {
+      const box = new THREE.Box3(new THREE.Vector3(c.minX, c.minY, c.minZ), new THREE.Vector3(c.maxX, c.maxY, c.maxZ));
+      const pt = ray.intersectBox(box, new THREE.Vector3());
+      if (pt) {
+        const d = origin.distanceTo(pt);
+        if (d < closestDist) { closestDist = d; hitPoint = pt; }
+      }
+    }
+
+    // Check enemy hitboxes
+    for (const e of entities) {
+      if (e.team === 'red' && e.alive) {
+        const bodyBox = new THREE.Box3(
+          new THREE.Vector3(e.pos.x - 0.48, e.pos.y - 1.7, e.pos.z - 0.48),
+          new THREE.Vector3(e.pos.x + 0.48, e.pos.y + 0.55, e.pos.z + 0.48)
+        );
+        const pt = ray.intersectBox(bodyBox, new THREE.Vector3());
+        if (pt) {
+          const d = origin.distanceTo(pt);
+          if (d < closestDist) {
+            closestDist = d;
+            hitPoint = pt;
+            hitEnemy = e;
+            isHeadshot = pt.y > (e.pos.y - 0.1);
+          }
+        }
+      }
+    }
+
+    const muzzle = origin.clone().addScaledVector(dir, 0.6).add(new THREE.Vector3(0, -0.1, 0));
+    spawnTracer(muzzle, hitPoint, 0xfacc15);
+
+    if (hitEnemy) {
+      const dmg = Math.round(w.dmg * (isHeadshot ? w.headMult : 1));
+      const prev = pelletHits.get(hitEnemy) || { dmg: 0, crit: false, pt: hitPoint };
+      prev.dmg += dmg;
+      prev.crit = prev.crit || isHeadshot;
+      prev.pt = hitPoint;
+      pelletHits.set(hitEnemy, prev);
+    }
+  }
+
+  pelletHits.forEach((info, enemy) => {
+    dealDamage(player, enemy, info.dmg, info.crit, info.pt);
+  });
+
+  if (player.ammo[player.weaponIdx] === 0) startReload();
+}
+
+function startReload() {
+  const w = WEAPONS[player.weaponIdx];
+  if (player.reloading || w.mag === Infinity || player.ammo[player.weaponIdx] === w.mag) return;
+  player.reloading = true;
+  player.reloadTimer = w.reload;
+  updateHUD();
+}
+
+// Input Handling
+const keys = {};
+let mouseDown = false;
+
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (!matchActive) return;
+  if (e.code >= 'Digit1' && e.code <= 'Digit6') switchWeapon(parseInt(e.code.replace('Digit', '')) - 1);
+  if (e.code === 'KeyR') startReload();
+  if (e.code === 'KeyE') triggerKatanaDash();
+  if (e.code === 'KeyC' && player.onGround && !player.sliding) {
+    player.sliding = true;
+    player.slideTimer = 0.55;
+  }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+window.addEventListener('mousedown', e => {
+  if (!matchActive) return;
+  if (document.pointerLockElement !== renderer.domElement) {
+    renderer.domElement.requestPointerLock();
+    return;
+  }
+  if (e.button === 0) {
+    mouseDown = true;
+    firePlayerWeapon();
+  } else if (e.button === 2) {
+    if (player.weaponIdx === 1) setScope(!player.scoped);
+    else if (player.weaponIdx === 5) triggerKatanaDash();
+  }
+});
+window.addEventListener('mouseup', e => { if (e.button === 0) mouseDown = false; });
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('mousemove', e => {
+  if (!matchActive || document.pointerLockElement !== renderer.domElement || !player.alive) return;
+  const sens = player.scoped ? 0.0008 : 0.0022;
+  player.yaw -= e.movementX * sens;
+  player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * sens));
+});
+
+window.addEventListener('wheel', e => {
+  if (!matchActive) return;
+  const next = (player.weaponIdx + (e.deltaY > 0 ? 1 : -1) + WEAPONS.length) % WEAPONS.length;
+  switchWeapon(next);
+});
+
+function resolveCollisions(pos, radius, height) {
+  for (const c of colliders) {
+    if (pos.y - height < c.maxY && pos.y > c.minY) {
+      const closestX = Math.max(c.minX, Math.min(pos.x, c.maxX));
+      const closestZ = Math.max(c.minZ, Math.min(pos.z, c.maxZ));
+      const dx = pos.x - closestX;
+      const dz = pos.z - closestZ;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < radius * radius) {
+        const dist = Math.sqrt(distSq) || 0.001;
+        const push = radius - dist;
+        pos.x += (dx / dist) * push;
+        pos.z += (dz / dist) * push;
+      }
+    }
+  }
+}
+
+function hasLineOfSight(a, b) {
+  const dir = b.clone().sub(a);
+  const dist = dir.length();
+  dir.normalize();
+  const ray = new THREE.Ray(a, dir);
+  for (const c of colliders) {
+    const box = new THREE.Box3(new THREE.Vector3(c.minX, c.minY, c.minZ), new THREE.Vector3(c.maxX, c.maxY, c.maxZ));
+    const pt = ray.intersectBox(box, new THREE.Vector3());
+    if (pt && a.distanceTo(pt) < dist) return false;
+  }
+  return true;
+}
+
+function updateHUD() {
+  document.getElementById('score-blue').textContent = blueScore;
+  document.getElementById('score-red').textContent = redScore;
+  document.getElementById('mode-label').textContent = `${teamSize}v${teamSize}`;
+  document.getElementById('xp-text').textContent = `LVL ${getLevel(savedData.xp)} • ${savedData.xp} XP`;
+
+  const blueAlive = entities.filter(e => e.team === 'blue' && e.alive).length;
+  const redAlive = entities.filter(e => e.team === 'red' && e.alive).length;
+  document.getElementById('alive-text').textContent = `Blue: ${blueAlive} | Red: ${redAlive}`;
+
+  document.getElementById('hp-label').textContent = `${Math.ceil(player.hp)} HP`;
+  document.getElementById('hp-bar-fill').style.width = `${(player.hp / MAX_HP) * 100}%`;
+
+  const dashEl = document.getElementById('dash-status');
+  dashEl.textContent = player.dashCooldown > 0
+    ? `KATANA DASH: ${player.dashCooldown.toFixed(1)}s`
+    : 'KATANA DASH (E / RMB): READY (90 DMG)';
+
+  const w = WEAPONS[player.weaponIdx];
+  document.getElementById('weapon-name').textContent = w.name;
+  document.getElementById('ammo-text').textContent = player.reloading
+    ? 'RELOADING...'
+    : (w.mag === Infinity ? '∞' : `${player.ammo[player.weaponIdx]} / ${w.mag}`);
+}
+
+let lastTime = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  // Fade tracers
+  for (let i = tracers.length - 1; i >= 0; i--) {
+    tracers[i].life -= dt;
+    if (tracers[i].life <= 0) {
+      scene.remove(tracers[i].line);
+      tracers.splice(i, 1);
+    }
+  }
+
+  if (!matchActive) {
+    renderer.render(scene, camera);
+    return;
+  }
+
+  // Player Update
+  if (player.alive) {
+    if (player.fireCooldown > 0) player.fireCooldown -= dt;
+    if (player.dashCooldown > 0) { player.dashCooldown = Math.max(0, player.dashCooldown - dt); updateHUD(); }
+    if (player.reloading) {
+      player.reloadTimer -= dt;
+      if (player.reloadTimer <= 0) {
+        player.reloading = false;
+        player.ammo[player.weaponIdx] = WEAPONS[player.weaponIdx].mag;
+        updateHUD();
+      }
+    }
+    if (mouseDown && WEAPONS[player.weaponIdx].auto) firePlayerWeapon();
+
+    viewmodelGroup.position.z += (0 - viewmodelGroup.position.z) * 12 * dt;
+
+    const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+    const move = new THREE.Vector3();
+    if (keys['KeyW']) move.add(forward);
+    if (keys['KeyS']) move.sub(forward);
+    if (keys['KeyD']) move.add(right);
+    if (keys['KeyA']) move.sub(right);
+    if (move.lengthSq() > 0) move.normalize();
+
+    if (player.dashActive > 0) {
+      player.dashActive -= dt;
+    } else if (player.sliding) {
+      player.slideTimer -= dt;
+      player.vel.x = forward.x * 16;
+      player.vel.z = forward.z * 16;
+      if (player.slideTimer <= 0) player.sliding = false;
+    } else {
+      const speed = keys['ShiftLeft'] ? 12.5 : 8.5;
+      player.vel.x = move.x * speed;
+      player.vel.z = move.z * speed;
+    }
+
+    if (keys['Space'] && player.onGround) {
+      player.vel.y = 9.2;
+      player.onGround = false;
+    }
+
+    player.vel.y -= 24 * dt;
+    player.pos.addScaledVector(player.vel, dt);
+
+    const eyeH = player.sliding ? 1.0 : 1.7;
+    if (player.pos.y <= eyeH) {
+      player.pos.y = eyeH;
+      player.vel.y = 0;
+      player.onGround = true;
+    }
+    resolveCollisions(player.pos, 0.55, eyeH);
+
+    camera.position.copy(player.pos);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+  } else {
+    // Spectate living ally
+    const ally = entities.find(e => e.team === 'blue' && e.alive);
+    if (ally) {
+      camera.position.copy(ally.pos).add(new THREE.Vector3(0, 1.4, 3.8));
+      camera.lookAt(ally.pos);
+    }
+  }
+
+  // No AI update loop. Only the local player is simulated in this build.
+
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+
+document.getElementById('play-btn').addEventListener('click', () => {
+  if (!localStorage.getItem(ACTIVE_ACCOUNT_KEY)) return;
+  alert('AI opponents have been removed. Online matchmaking must connect to the VOXEL STRIKE server before a match can start.');
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
