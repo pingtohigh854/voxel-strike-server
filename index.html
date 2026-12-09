@@ -202,7 +202,7 @@
           <input id="account-username" type="text" minlength="3" maxlength="16" autocomplete="username" required placeholder="Choose a username">
         </label>
         <label class="account-field">Password
-          <input id="account-password" type="password" minlength="8" autocomplete="new-password" required placeholder="At least 8 characters">
+         <input id="account-password" type="password" autocomplete="new-password" required placeholder="Choose a password">
         </label>
         <button id="account-submit" type="submit">CREATE ACCOUNT</button>
         <button id="account-back" type="button">Back</button>
@@ -402,10 +402,6 @@ document.getElementById('account-form').addEventListener('submit', async event =
   const password = document.getElementById('account-password').value;
   if (!/^[a-zA-Z0-9_]{3,16}$/.test(username)) {
     setAccountMessage('Username must be 3–16 characters: letters, numbers, or underscores.');
-    return;
-  }
-  if (password.length < 8) {
-    setAccountMessage('Password must be at least 8 characters.');
     return;
   }
   const submit = document.getElementById('account-submit');
