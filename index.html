@@ -353,12 +353,26 @@ function connectSocket() {
     searchingForMatch = false;
   });
   socket.on("matchFound", data => {
-    searchingForMatch = false;
-    setQueueMessage(`Match found! You are on the ${data.team} team. The server has grouped the lobby.`, "MATCH FOUND");
-    document.getElementById("cancel-queue").textContent = "BACK TO MENU";
-    // The current v3.5 arena still needs remote-player and shared-combat syncing.
-    // Do not start a fake/local match or spawn AI opponents here.
-  });
+  searchingForMatch = false;
+  hideQueue();
+
+  blueScore = 0;
+  redScore = 0;
+
+  player.team = data.team || "blue";
+
+  if (data.teamSize) teamSize = data.teamSize;
+
+  spawnRound();
+
+  menuEl.style.display = "none";
+  hudEl.style.display = "block";
+  matchActive = true;
+
+  updateHUD();
+
+  console.log("VOXEL STRIKE match started:", data);
+});
   socket.on("matchEnded", data => {
     setQueueMessage(data && data.reason ? data.reason : "The match ended.", "MATCH ENDED");
     showQueue();
