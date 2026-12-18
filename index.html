@@ -182,6 +182,12 @@
   #logout-btn { border: 0; background: transparent; color: #38bdf8; font-weight: 700; cursor: pointer; }
 
   .controls-hint { margin-top: 16px; font-size: 12px; color: #64748b; line-height: 1.5; }
+
+  #queue-overlay { display:none; position:fixed; inset:0; z-index:20; align-items:center; justify-content:center; background:rgba(2,6,23,.88); padding:20px; }
+  .queue-card { width:min(420px,100%); padding:28px; border:1px solid #334155; border-radius:14px; background:#0f172a; text-align:center; box-shadow:0 18px 60px rgba(0,0,0,.45); }
+  .queue-card h2 { font-size:22px; letter-spacing:1px; margin-bottom:12px; }
+  #queue-message { color:#cbd5e1; min-height:24px; line-height:1.5; }
+  #cancel-queue { margin-top:22px; width:100%; padding:12px; border:1px solid #475569; border-radius:8px; background:#1e293b; color:white; font-weight:800; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -199,10 +205,10 @@
       <form id="account-form">
         <h2 id="account-form-title">Create your account</h2>
         <label class="account-field">Username
-          <input id="account-username" type="text" minlength="3" maxlength="16" autocomplete="username" required placeholder="Choose a username">
+          <input id="account-username" type="text" minlength="3" maxlength="20" autocomplete="username" required placeholder="Choose a username">
         </label>
         <label class="account-field">Password
-         <input id="account-password" type="password" autocomplete="new-password" required placeholder="Choose a password">
+         <input id="account-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="Choose a password">
         </label>
         <button id="account-submit" type="submit">CREATE ACCOUNT</button>
         <button id="account-back" type="button">Back</button>
@@ -235,6 +241,15 @@
       1 AR • 2 Sniper (RMB Scope) • 3 Revolver • 4 Pistol • 5 Auto Shotgun • 6 Katana (E/RMB 90 DMG Dash)
     </div>
     </div>
+  </div>
+</div>
+
+
+<div id="queue-overlay" role="dialog" aria-modal="true" aria-live="polite">
+  <div class="queue-card">
+    <h2 id="queue-title">FINDING MATCH</h2>
+    <p id="queue-message">Waiting for players to join...</p>
+    <button id="cancel-queue" type="button">CANCEL</button>
   </div>
 </div>
 
@@ -281,15 +296,83 @@
 </div>
 <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>const socket = io("https://voxel-strike-server.onrender.com");
+<script>
+const SERVER_URL = "https://voxel-strike-server.onrender.com";
+const TOKEN_KEY = "voxel_strike_token_v1";
+let token = localStorage.getItem(TOKEN_KEY) || "";
+let socket = null;
+let currentAccount = null;
+let searchingForMatch = false;
 
-socket.on("connect", () => {
-  console.log("Connected to VOXEL STRIKE server!");
-});
+async function apiRequest(path, body = null) {
+  const response = await fetch(SERVER_URL + path, {
+    method: body ? "POST" : "GET",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { "Authorization": "Bearer " + token } : {})
+    },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Server request failed.");
+  return data;
+}
 
-socket.on("connect_error", (error) => {
-  console.error("Server connection failed:", error.message);
-});
+function setQueueMessage(message, title = "FINDING MATCH") {
+  document.getElementById("queue-title").textContent = title;
+  document.getElementById("queue-message").textContent = message;
+}
+function showQueue() { document.getElementById("queue-overlay").style.display = "flex"; }
+function hideQueue() { document.getElementById("queue-overlay").style.display = "none"; }
+
+function connectSocket() {
+  if (socket) socket.disconnect();
+  socket = io(SERVER_URL, { auth: { token }, reconnection: true });
+  socket.on("connect", () => console.log("Connected to VOXEL STRIKE matchmaking server."));
+  socket.on("connect_error", error => {
+    console.error("Server connection failed:", error.message);
+    if (searchingForMatch) setQueueMessage(error.message || "Could not connect. Please log in again.", "CONNECTION ERROR");
+  });
+  socket.on("serverReady", data => {
+    if (data.account) updateSignedInAccount(data.account);
+  });
+  socket.on("queueJoined", data => {
+    searchingForMatch = true;
+    showQueue();
+    setQueueMessage(`Searching for a full ${data.teamSize}v${data.teamSize} lobby. Waiting for players to join...`);
+  });
+  socket.on("queueStatus", () => {
+    setQueueMessage("Waiting for players to join. The match starts when the lobby is full...");
+  });
+  socket.on("queueLeft", () => {
+    searchingForMatch = false;
+    hideQueue();
+  });
+  socket.on("gameError", message => {
+    setQueueMessage(String(message || "Matchmaking error."), "MATCHMAKING ERROR");
+    searchingForMatch = false;
+  });
+  socket.on("matchFound", data => {
+    searchingForMatch = false;
+    setQueueMessage(`Match found! You are on the ${data.team} team. The server has grouped the lobby.`, "MATCH FOUND");
+    document.getElementById("cancel-queue").textContent = "BACK TO MENU";
+    // The current v3.5 arena still needs remote-player and shared-combat syncing.
+    // Do not start a fake/local match or spawn AI opponents here.
+  });
+  socket.on("matchEnded", data => {
+    setQueueMessage(data && data.reason ? data.reason : "The match ended.", "MATCH ENDED");
+    showQueue();
+    document.getElementById("cancel-queue").textContent = "BACK TO MENU";
+  });
+}
+
+function updateSignedInAccount(account) {
+  currentAccount = account;
+  document.getElementById("account-panel").style.display = "none";
+  document.getElementById("game-menu-content").style.display = "block";
+  document.getElementById("account-welcome").textContent = `SIGNED IN AS ${account.username} · ${account.rank}`;
+  document.getElementById("menu-xp").textContent = `${account.rank} · ${account.xp} XP (+50 XP / Kill)`;
+}
 
 const MAX_HP = 200;
 const WIN_ROUNDS = 5;
@@ -325,35 +408,13 @@ document.querySelectorAll('.mode-btn').forEach(btn => {
 });
 
 function refreshMenuXP() {
-  document.getElementById('menu-xp').textContent = `Level ${getLevel(savedData.xp)} • ${savedData.xp} XP (+50 XP / Kill)`;
+  document.getElementById('menu-xp').textContent = currentAccount ? `${currentAccount.rank} · ${currentAccount.xp} XP (+50 XP / Kill)` : `Level ${getLevel(savedData.xp)} • ${savedData.xp} XP`;
 }
 refreshMenuXP();
 
 
-// Username/password accounts are stored in this browser only.
-// Passwords are salted and PBKDF2-hashed; they are never saved as plain text.
-const ACCOUNT_STORAGE_KEY = 'voxel_strike_accounts_v1';
-const ACTIVE_ACCOUNT_KEY = 'voxel_strike_active_user_v1';
+// Accounts are stored on the VOXEL STRIKE server and Neon database.
 let accountMode = 'signup';
-
-function readAccounts() {
-  try { return JSON.parse(localStorage.getItem(ACCOUNT_STORAGE_KEY) || '{}'); }
-  catch { return {}; }
-}
-function bytesToHex(bytes) {
-  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-}
-async function hashAccountPassword(password, saltHex) {
-  if (!window.crypto || !crypto.subtle) {
-    throw new Error('Secure password storage is unavailable. Open this game over HTTPS.');
-  }
-  const salt = saltHex
-    ? new Uint8Array(saltHex.match(/.{1,2}/g).map(v => parseInt(v, 16)))
-    : crypto.getRandomValues(new Uint8Array(16));
-  const keyMaterial = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, keyMaterial, 256);
-  return { hash: bytesToHex(new Uint8Array(bits)), salt: bytesToHex(salt) };
-}
 function showAccountForm(mode) {
   accountMode = mode;
   document.getElementById('account-actions').style.display = 'none';
@@ -370,15 +431,22 @@ function setAccountMessage(message, success = false) {
   el.textContent = message;
   el.style.color = success ? '#86efac' : '#fca5a5';
 }
-function enterAccount(username) {
-  localStorage.setItem(ACTIVE_ACCOUNT_KEY, username);
-  document.getElementById('account-panel').style.display = 'none';
-  document.getElementById('game-menu-content').style.display = 'block';
-  document.getElementById('account-welcome').textContent = 'SIGNED IN AS ' + username;
-  refreshMenuXP();
-}
 function signOut() {
-  localStorage.removeItem(ACTIVE_ACCOUNT_KEY);
+  if (socket) {
+    if (searchingForMatch) socket.emit('leaveQueue');
+    socket.disconnect();
+    socket = null;
+  }
+  if (token) fetch(SERVER_URL + '/api/logout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+    body: '{}'
+  }).catch(() => {});
+  token = '';
+  currentAccount = null;
+  searchingForMatch = false;
+  localStorage.removeItem(TOKEN_KEY);
+  hideQueue();
   document.getElementById('game-menu-content').style.display = 'none';
   document.getElementById('account-panel').style.display = 'block';
   document.getElementById('account-actions').style.display = 'flex';
@@ -398,48 +466,47 @@ document.getElementById('logout-btn').addEventListener('click', signOut);
 document.getElementById('account-form').addEventListener('submit', async event => {
   event.preventDefault();
   const username = document.getElementById('account-username').value.trim();
-  const normalized = username.toLowerCase();
   const password = document.getElementById('account-password').value;
-  if (!/^[a-zA-Z0-9_]{3,16}$/.test(username)) {
-    setAccountMessage('Username must be 3–16 characters: letters, numbers, or underscores.');
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
+    setAccountMessage('Username must be 3–20 characters: letters, numbers, or underscores.');
+    return;
+  }
+  if (password.length < 8 || password.length > 128) {
+    setAccountMessage('Password must be 8–128 characters.');
     return;
   }
   const submit = document.getElementById('account-submit');
   submit.disabled = true;
   submit.textContent = 'PLEASE WAIT...';
   try {
-    const accounts = readAccounts();
-    if (accountMode === 'signup') {
-      if (accounts[normalized]) {
-        setAccountMessage('That username is already taken.');
-        return;
-      }
-      const result = await hashAccountPassword(password);
-      accounts[normalized] = { username, salt: result.salt, passwordHash: result.hash };
-      localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(accounts));
-      enterAccount(username);
-    } else {
-      const record = accounts[normalized];
-      if (!record) {
-        setAccountMessage('No account found with that username.');
-        return;
-      }
-      const result = await hashAccountPassword(password, record.salt);
-      if (result.hash !== record.passwordHash) {
-        setAccountMessage('Incorrect password.');
-        return;
-      }
-      enterAccount(record.username);
-    }
+    const endpoint = accountMode === 'signup' ? '/api/register' : '/api/login';
+    const data = await apiRequest(endpoint, { username, password });
+    token = data.token;
+    currentAccount = data.account;
+    localStorage.setItem(TOKEN_KEY, token);
+    updateSignedInAccount(data.account);
+    connectSocket();
   } catch (error) {
-    setAccountMessage(error.message || 'Could not save the account. Please try again.');
+    setAccountMessage(error.message || 'Could not connect to the account server.');
   } finally {
     submit.disabled = false;
     submit.textContent = accountMode === 'signup' ? 'CREATE ACCOUNT' : 'LOG IN';
   }
 });
-const savedUsername = localStorage.getItem(ACTIVE_ACCOUNT_KEY);
-if (savedUsername && readAccounts()[savedUsername.toLowerCase()]) enterAccount(savedUsername);
+
+async function restoreSession() {
+  if (!token) return;
+  try {
+    const data = await apiRequest('/api/me');
+    updateSignedInAccount(data.account);
+    connectSocket();
+  } catch (error) {
+    token = '';
+    localStorage.removeItem(TOKEN_KEY);
+    setAccountMessage('Please log in again. Your server session expired.');
+  }
+}
+restoreSession();
 
 // Three.js Setup
 const scene = new THREE.Scene();
@@ -1023,8 +1090,28 @@ function animate(now) {
 requestAnimationFrame(animate);
 
 document.getElementById('play-btn').addEventListener('click', () => {
-  if (!localStorage.getItem(ACTIVE_ACCOUNT_KEY)) return;
-  alert('AI opponents have been removed. Online matchmaking must connect to the VOXEL STRIKE server before a match can start.');
+  if (!currentAccount || !token) {
+    setAccountMessage('Log in to your VOXEL STRIKE account first.');
+    return;
+  }
+  if (!socket || !socket.connected) {
+    setAccountMessage('Connecting to the VOXEL STRIKE server. Please wait a moment, then try again.');
+    if (!socket) connectSocket();
+    return;
+  }
+  document.getElementById('cancel-queue').textContent = 'CANCEL';
+  setQueueMessage('Contacting the server...');
+  showQueue();
+  socket.emit('joinQueue', teamSize);
+});
+
+document.getElementById('cancel-queue').addEventListener('click', () => {
+  if (searchingForMatch && socket && socket.connected) {
+    socket.emit('leaveQueue');
+  } else {
+    hideQueue();
+    document.getElementById('cancel-queue').textContent = 'CANCEL';
+  }
 });
 
 window.addEventListener('resize', () => {
