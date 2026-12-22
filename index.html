@@ -384,7 +384,7 @@ document.getElementById("account-form").addEventListener("submit",async event=>{
  const submit=document.getElementById("account-submit");
  submit.disabled=true;submit.textContent="PLEASE WAIT...";
  try{
-  const data=await apiRequest(accountMode==="${"signup"}"?"/api/register":"/api/login",{username,password});
+  const data=await apiRequest(accountMode==="signup"?"/api/register":"/api/login",{username,password});
   token=data.token;localStorage.setItem(TOKEN_KEY,token);
   updateSignedInAccount(data.account);connectSocket();
  }catch(error){setAccountMessage(error.message||"Could not connect to the account server.");}
