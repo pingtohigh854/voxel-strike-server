@@ -249,7 +249,10 @@ function connectSocket(){
   entity.pos.set(data.x,data.y??1,data.z);
   entity.yaw=data.yaw??entity.yaw;
   entity.pitch=data.pitch??entity.pitch;
-  if(entity.visual)entity.visual.group.rotation.y=entity.yaw;
+  if(entity.visual){
+   entity.visual.group.position.set(data.x,0,data.z);
+   entity.visual.group.rotation.y=entity.yaw;
+  }
  });
  socket.on("playerDamaged",data=>{
   const entity=matchPlayers.get(data.targetId);
